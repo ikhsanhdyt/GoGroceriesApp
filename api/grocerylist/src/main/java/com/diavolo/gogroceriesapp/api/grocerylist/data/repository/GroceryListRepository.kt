@@ -11,6 +11,8 @@ interface GroceryListRepository {
 
     suspend fun create(name: String, budgetRupiah: Long?): Long
 
+    suspend fun copy(sourceListId: Long, name: String, budgetRupiah: Long?): Long
+
     suspend fun update(list: GroceryList)
 
     suspend fun delete(id: Long)

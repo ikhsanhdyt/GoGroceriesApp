@@ -2,6 +2,7 @@ package com.diavolo.gogroceriesapp.feature.home.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.get.GetListsUseCase
+import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.CopyListUseCase
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.CreateListUseCase
 import com.diavolo.gogroceriesapp.core.base.BaseState.StateFailed
 import com.diavolo.gogroceriesapp.core.base.BaseState.StateLoading
@@ -23,12 +24,14 @@ import javax.inject.Inject
 
 sealed interface HomeEvent {
     data object ListCreated : HomeEvent
+    data class ListCopied(val listId: Long) : HomeEvent
 }
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val getListsUseCase: GetListsUseCase,
-    private val createListUseCase: CreateListUseCase
+    private val createListUseCase: CreateListUseCase,
+    private val copyListUseCase: CopyListUseCase
 ) : BaseViewModel() {
 
     private val creationState = MutableStateFlow(CreationState())
@@ -78,6 +81,24 @@ class HomeViewModel @Inject constructor(
             onError = {
                 creationState.value = CreationState(
                     error = "Couldn't create the list. Please try again."
+                )
+            }
+        )
+    }
+
+    fun copyList(sourceListId: Long, name: String, budgetRupiah: Long?) {
+        if (name.isBlank() || creationState.value.isCreating) return
+
+        creationState.value = CreationState(isCreating = true)
+        launchSafeJob(
+            block = { copyListUseCase(sourceListId, name.trim(), budgetRupiah) },
+            onSuccess = { newListId ->
+                creationState.value = CreationState()
+                eventChannel.send(HomeEvent.ListCopied(newListId))
+            },
+            onError = {
+                creationState.value = CreationState(
+                    error = "Couldn't copy the list. Please try again."
                 )
             }
         )

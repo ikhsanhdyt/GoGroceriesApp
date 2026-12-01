@@ -2,6 +2,7 @@ package com.diavolo.gogroceriesapp.feature.home.viewmodel
 
 import com.diavolo.gogroceriesapp.api.grocerylist.data.repository.GroceryListRepository
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.get.GetListsUseCaseImpl
+import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.CopyListUseCaseImpl
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.CreateListUseCaseImpl
 import com.diavolo.gogroceriesapp.core.entity.grocery.GroceryItem
 import com.diavolo.gogroceriesapp.core.entity.grocery.GroceryList
@@ -38,7 +39,8 @@ class HomeViewModelTest {
         Dispatchers.setMain(dispatcher)
         viewModel = HomeViewModel(
             getListsUseCase = GetListsUseCaseImpl(repository),
-            createListUseCase = CreateListUseCaseImpl(repository)
+            createListUseCase = CreateListUseCaseImpl(repository),
+            copyListUseCase = CopyListUseCaseImpl(repository)
         )
     }
 
@@ -114,7 +116,42 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `retrying reloads the lists`() = runTest(dispatcher) {
+    fun `copying a list emits the copied event with the new list id`() = runTest(dispatcher) {
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        val events = mutableListOf<HomeEvent>()
+        backgroundScope.launch { viewModel.events.toList(events) }
+
+        viewModel.copyList(sourceListId = 5, name = "  Weekly (copy)  ", budgetRupiah = 100_000)
+
+        assertEquals(listOf<HomeEvent>(HomeEvent.ListCopied(99)), events)
+        assertEquals(listOf(Triple(5L, "Weekly (copy)", 100_000L)), repository.copied)
+        assertFalse(viewModel.uiState.value.isCreating)
+    }
+
+    @Test
+    fun `a failed copy shows an error`() = runTest(dispatcher) {
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        repository.copyFailure = IllegalStateException("missing")
+
+        viewModel.copyList(sourceListId = 5, name = "Weekly (copy)", budgetRupiah = null)
+
+        assertEquals(
+            "Couldn't copy the list. Please try again.",
+            viewModel.uiState.value.creationError
+        )
+    }
+
+    @Test
+    fun `a blank copy name is ignored`() = runTest(dispatcher) {
+        backgroundScope.launch { viewModel.uiState.collect { } }
+
+        viewModel.copyList(sourceListId = 5, name = "  ", budgetRupiah = null)
+
+        assertTrue(repository.copied.isEmpty())
+    }
+
+    @Test
+    fun `retrying reloads the lists`()= runTest(dispatcher) {
         backgroundScope.launch { viewModel.uiState.collect { } }
         assertEquals(1, repository.observeCalls)
 
@@ -138,6 +175,8 @@ class HomeViewModelTest {
         var observeCalls = 0
         var createGate: CompletableDeferred<Unit>? = null
         var createFailure: Throwable? = null
+        val copied = mutableListOf<Triple<Long, String, Long?>>()
+        var copyFailure: Throwable? = null
 
         override fun observeLists(): Flow<List<GroceryList>> {
             observeCalls++
@@ -151,6 +190,12 @@ class HomeViewModelTest {
             createGate?.await()
             createFailure?.let { throw it }
             return 1
+        }
+
+        override suspend fun copy(sourceListId: Long, name: String, budgetRupiah: Long?): Long {
+            copied += Triple(sourceListId, name, budgetRupiah)
+            copyFailure?.let { throw it }
+            return 99
         }
 
         override suspend fun update(list: GroceryList) = Unit

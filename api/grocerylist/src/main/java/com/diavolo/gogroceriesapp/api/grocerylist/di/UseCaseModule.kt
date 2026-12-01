@@ -21,6 +21,8 @@ import com.diavolo.gogroceriesapp.api.grocerylist.domain.item.ToggleItemCheckedU
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.item.ToggleItemCheckedUseCaseImpl
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.item.UpdateItemUseCase
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.item.UpdateItemUseCaseImpl
+import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.CopyListUseCase
+import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.CopyListUseCaseImpl
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.CreateListUseCase
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.CreateListUseCaseImpl
 import com.diavolo.gogroceriesapp.api.grocerylist.domain.list.DeleteListUseCase
@@ -56,6 +58,11 @@ class UseCaseModule {
     @Provides
     internal fun provideCreateListUseCase(repo: GroceryListRepository): CreateListUseCase =
         CreateListUseCaseImpl(repo)
+
+    @Singleton
+    @Provides
+    internal fun provideCopyListUseCase(repo: GroceryListRepository): CopyListUseCase =
+        CopyListUseCaseImpl(repo)
 
     @Singleton
     @Provides

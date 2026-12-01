@@ -17,6 +17,11 @@ class GroceryListLocalDataSourceImpl @Inject constructor(
 
     override suspend fun insertList(list: GroceryListEntity) = listDao.insert(list)
 
+    override suspend fun insertListWithItems(
+        list: GroceryListEntity,
+        items: List<GroceryItemEntity>
+    ) = listDao.insertListWithItems(list, items)
+
     override suspend fun updateList(list: GroceryListEntity) = listDao.update(list)
 
     override suspend fun deleteList(id: Long) = listDao.delete(id)

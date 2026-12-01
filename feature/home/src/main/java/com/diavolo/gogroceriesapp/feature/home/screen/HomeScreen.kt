@@ -31,6 +31,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -39,6 +41,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -91,35 +95,60 @@ fun HomeRoute(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showCreateSheet by remember { mutableStateOf(false) }
-    val openCreateSheet = {
+    var sheetMode by remember { mutableStateOf<ListSheetMode?>(null) }
+    val openSheet = { mode: ListSheetMode ->
         viewModel.clearCreationError()
-        showCreateSheet = true
+        sheetMode = mode
     }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
-            if (event is HomeEvent.ListCreated) showCreateSheet = false
+            when (event) {
+                HomeEvent.ListCreated -> sheetMode = null
+                is HomeEvent.ListCopied -> {
+                    sheetMode = null
+                    navAction.navigateTo(ListDetailNavArgs(event.listId))
+                }
+            }
         }
     }
 
     HomeScreen(
         uiState = uiState,
-        onCreateListClick = openCreateSheet,
+        onCreateListClick = { openSheet(ListSheetMode.Create) },
+        onCopyListClick = { source -> openSheet(ListSheetMode.Copy(source)) },
         onRetryClick = viewModel::retryLoading,
         onListClick = { listId -> navAction.navigateTo(ListDetailNavArgs(listId)) },
         onAnalyticsClick = { navAction.navigateTo(AnalyticsNavArgs) },
         onCategoriesClick = { navAction.navigateTo(CategoriesNavArgs) }
     )
 
-    if (showCreateSheet) {
-        CreateListSheet(
-            onDismiss = { showCreateSheet = false },
+    when (val mode = sheetMode) {
+        null -> Unit
+        ListSheetMode.Create -> CreateListSheet(
+            onDismiss = { sheetMode = null },
             isCreating = uiState.isCreating,
             errorMessage = uiState.creationError,
             onCreateList = viewModel::createList
         )
+        is ListSheetMode.Copy -> CreateListSheet(
+            onDismiss = { sheetMode = null },
+            isCreating = uiState.isCreating,
+            errorMessage = uiState.creationError,
+            onCreateList = { name, budget -> viewModel.copyList(mode.source.id, name, budget) },
+            title = "Copy list",
+            subtitle = "Items are copied unchecked, ready for a new trip.",
+            initialName = "${mode.source.name} (copy)",
+            initialBudget = mode.source.budgetRupiah,
+            confirmLabel = "Copy list",
+            inProgressLabel = "Copying list..."
+        )
     }
+}
+
+private sealed interface ListSheetMode {
+    data object Create : ListSheetMode
+    data class Copy(val source: GroceryList) : ListSheetMode
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,7 +160,8 @@ fun HomeScreen(
     onListClick: (Long) -> Unit,
     onAnalyticsClick: () -> Unit,
     onCategoriesClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCopyListClick: (GroceryList) -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier,
@@ -196,7 +226,8 @@ fun HomeScreen(
             else -> HomeContent(
                 lists = uiState.lists,
                 contentPadding = contentPadding,
-                onListClick = onListClick
+                onListClick = onListClick,
+                onCopyListClick = onCopyListClick
             )
         }
     }
@@ -300,7 +331,8 @@ private fun EmptyListsContent(
 private fun HomeContent(
     lists: List<GroceryList>,
     contentPadding: PaddingValues,
-    onListClick: (Long) -> Unit
+    onListClick: (Long) -> Unit,
+    onCopyListClick: (GroceryList) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -322,7 +354,8 @@ private fun HomeContent(
         items(count = lists.size, key = { index -> lists[index].id }) { index ->
             GroceryListCard(
                 list = lists[index],
-                onClick = { onListClick(lists[index].id) }
+                onClick = { onListClick(lists[index].id) },
+                onCopyClick = { onCopyListClick(lists[index]) }
             )
         }
     }
@@ -331,7 +364,8 @@ private fun HomeContent(
 @Composable
 private fun GroceryListCard(
     list: GroceryList,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onCopyClick: () -> Unit
 ) {
     val totalItems = list.items.size
     val completedItems = list.items.count { it.isChecked }
@@ -362,6 +396,7 @@ private fun GroceryListCard(
                     )
                 }
                 ListStatusChip(status = list.status)
+                ListCardMenu(onCopyClick = onCopyClick)
             }
             Spacer(Modifier.height(16.dp))
             LinearProgressIndicator(
@@ -398,6 +433,32 @@ private fun GroceryListCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ListCardMenu(onCopyClick: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Outlined.MoreVert,
+                contentDescription = "More options"
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("Copy list") },
+                leadingIcon = { Icon(Outlined.ContentCopy, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onCopyClick()
+                }
+            )
         }
     }
 }
@@ -447,10 +508,16 @@ private fun CreateListSheet(
     onDismiss: () -> Unit,
     isCreating: Boolean,
     errorMessage: String?,
-    onCreateList: (name: String, budgetRupiah: Long?) -> Unit
+    onCreateList: (name: String, budgetRupiah: Long?) -> Unit,
+    title: String = "Create a new list",
+    subtitle: String = "Give this trip a clear name. You can add groceries next.",
+    initialName: String = "",
+    initialBudget: Long? = null,
+    confirmLabel: String = "Create list",
+    inProgressLabel: String = "Creating list..."
 ) {
-    var name by remember { mutableStateOf("") }
-    var budget by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initialName) }
+    var budget by remember { mutableStateOf(initialBudget?.toString().orEmpty()) }
     var showNameError by remember { mutableStateOf(false) }
     var isBudgetFocused by remember { mutableStateOf(false) }
     val budgetBringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -475,13 +542,13 @@ private fun CreateListSheet(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                text = "Create a new list",
+                text = title,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Give this trip a clear name. You can add groceries next.",
+                text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colorScheme.onSurfaceVariant
             )
@@ -538,7 +605,7 @@ private fun CreateListSheet(
                     contentColor = colorScheme.onPrimary
                 )
             ) {
-                Text(if (isCreating) "Creating list..." else "Create list")
+                Text(if (isCreating) inProgressLabel else confirmLabel)
             }
             TextButton(
                 onClick = onDismiss,

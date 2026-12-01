@@ -95,7 +95,49 @@ class GroceryListRepositoryImplTest {
     }
 
     @Test
-    fun `toggleChecked updates the requested item`() = runBlocking {
+    fun `copy creates a fresh draft with unchecked, unpriced items`() = runBlocking {
+        every { listDao.observeWithItems(1) } returns flowOf(
+            ListWithItems(
+                list = GroceryListEntity(
+                    id = 1,
+                    name = "Weekly groceries",
+                    status = "Completed",
+                    budgetRupiah = 250_000,
+                    createdAt = 1,
+                    updatedAt = 2,
+                    completedAt = 3
+                ),
+                items = listOf(
+                    groceryItem(id = 11, name = "Milk", position = 1)
+                        .copy(isChecked = true, actualPriceRupiah = 12_000, categoryId = 4),
+                    groceryItem(id = 10, name = "Bread", position = 0)
+                )
+            )
+        )
+        val list = slot<GroceryListEntity>()
+        val items = slot<List<GroceryItemEntity>>()
+        coEvery { listDao.insertListWithItems(capture(list), capture(items)) } returns 2L
+
+        val newId = repository.copy(sourceListId = 1, name = "Weekly (copy)", budgetRupiah = 200_000)
+
+        assertEquals(2L, newId)
+        assertEquals("Weekly (copy)", list.captured.name)
+        assertEquals("Draft", list.captured.status)
+        assertEquals(200_000L, list.captured.budgetRupiah)
+        assertEquals(7_000L, list.captured.createdAt)
+        assertNull(list.captured.completedAt)
+        assertEquals(listOf("Bread", "Milk"), items.captured.map { it.name })
+        items.captured.forEach {
+            assertEquals(0L, it.id)
+            assertEquals(false, it.isChecked)
+            assertNull(it.actualPriceRupiah)
+        }
+        assertEquals(4L, items.captured[1].categoryId)
+        assertEquals(10_000L, items.captured[1].estimatedPriceRupiah)
+    }
+
+    @Test
+    fun `toggleChecked updates the requested item`()= runBlocking {
         coEvery { itemDao.setChecked(id = 42, checked = true) } returns Unit
 
         repository.toggleChecked(itemId = 42, checked = true)

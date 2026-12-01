@@ -9,6 +9,7 @@ import com.diavolo.gogroceriesapp.core.entity.grocery.GroceryList
 import com.diavolo.gogroceriesapp.core.entity.grocery.ListStatus
 import com.diavolo.gogroceriesapp.core.util.TimeProvider
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
@@ -39,6 +40,25 @@ class GroceryListRepositoryImpl @Inject constructor(
             updatedAt = now
         )
         return local.insertList(entity)
+    }
+
+    override suspend fun copy(sourceListId: Long, name: String, budgetRupiah: Long?): Long {
+        val source = checkNotNull(local.observeWithItems(sourceListId).first()) {
+            "List $sourceListId not found"
+        }
+        val now = timeProvider.nowMillis()
+        val list = GroceryListEntity(
+            name = name,
+            status = ListStatus.Draft.name,
+            budgetRupiah = budgetRupiah,
+            createdAt = now,
+            updatedAt = now
+        )
+
+        val items = source.items
+            .sortedBy { it.position }
+            .map { it.copy(id = 0, isChecked = false, actualPriceRupiah = null) }
+        return local.insertListWithItems(list, items)
     }
 
     override suspend fun update(list: GroceryList) {

@@ -12,6 +12,8 @@ interface GroceryListLocalDataSource {
 
     suspend fun insertList(list: GroceryListEntity): Long
 
+    suspend fun insertListWithItems(list: GroceryListEntity, items: List<GroceryItemEntity>): Long
+
     suspend fun updateList(list: GroceryListEntity)
 
     suspend fun deleteList(id: Long)

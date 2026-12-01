@@ -249,6 +249,8 @@ class ActiveShoppingViewModelTest {
 
         override suspend fun create(name: String, budgetRupiah: Long?): Long = 1
 
+        override suspend fun copy(sourceListId: Long, name: String, budgetRupiah: Long?): Long = 1
+
         override suspend fun update(list: GroceryList) {
             updateGate?.await()
             updatedList = list
